@@ -7,7 +7,11 @@ include("../db.php");
    ADMIN LOGIN CHECK
 ========================================================= */
 
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+if (
+    !isset($_SESSION['user_id']) ||
+    !isset($_SESSION['role']) ||
+    $_SESSION['role'] !== 'admin'
+) {
     header("Location: admin_login.php?error=unauthorized");
     exit();
 }
@@ -47,7 +51,6 @@ if ($search !== '') {
     $types .= "ss";
 }
 
-
 if ($status !== '') {
 
     $where[] = "products.status = ?";
@@ -56,7 +59,6 @@ if ($status !== '') {
 
     $types .= "s";
 }
-
 
 $whereSql = '';
 
@@ -103,11 +105,9 @@ if (!$stmt) {
     die("Database query failed.");
 }
 
-
 if ($types !== '') {
     mysqli_stmt_bind_param($stmt, $types, ...$params);
 }
-
 
 mysqli_stmt_execute($stmt);
 
@@ -145,9 +145,11 @@ $totalProducts = mysqli_num_rows($result);
     >
 
 
-    <link rel="stylesheet" href="../assets/css/admin_sidebar.css">
-<link rel="stylesheet" href="../assets/css/admin_dashboard.css">
-<link rel="stylesheet" href="../assets/css/admin_products.css?v=20">
+    <!-- ADMIN CSS -->
+<link rel="stylesheet" href="../assets/css/admin_sidebar.css?v=10">
+
+<link rel="stylesheet" href="../assets/css/admin_products.css?v=21">
+
 </head>
 
 
@@ -161,112 +163,60 @@ $totalProducts = mysqli_num_rows($result);
          SIDEBAR
     ====================================================== -->
 
-    <aside class="sidebar">
+  <aside class="sidebar">
 
+    <div class="admin-brand">
 
-        <!-- BRAND -->
+        <i class="fa-solid fa-user-shield"></i>
 
-        <div class="admin-brand">
+        <span>SecondPasal</span>
 
-            <i class="fa-solid fa-user-shield"></i>
+    </div>
 
-            <span>SecondPasal</span>
+    <p class="admin-label">
+        ADMIN PANEL
+    </p>
 
-        </div>
+    <nav>
 
+        <a href="dashboard.php">
+            <i class="fa-solid fa-chart-line"></i>
+            <span>Dashboard</span>
+        </a>
 
-        <!-- LABEL -->
+        <a href="users.php">
+            <i class="fa-solid fa-users"></i>
+            <span>Users</span>
+        </a>
 
-        <p class="admin-label">
-            ADMIN PANEL
-        </p>
+        <a href="products.php" class="active">
+            <i class="fa-solid fa-box"></i>
+            <span>Products</span>
+        </a>
 
+        <a href="categories.php">
+            <i class="fa-solid fa-list"></i>
+            <span>Categories</span>
+        </a>
 
-        <!-- NAVIGATION -->
+        <a href="reports.php">
+            <i class="fa-solid fa-flag"></i>
+            <span>Reports</span>
+        </a>
 
-        <nav>
+        <a href="../homepage/homepage.php">
+            <i class="fa-solid fa-globe"></i>
+            <span>Visit Website</span>
+        </a>
 
+        <a href="logout.php" class="logout-link">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span>Logout</span>
+        </a>
 
-            <!-- DASHBOARD -->
+    </nav>
 
-            <a href="dashboard.php">
-
-                <i class="fa-solid fa-chart-line"></i>
-
-                <span>Dashboard</span>
-
-            </a>
-
-
-            <!-- USERS -->
-
-            <a href="users.php">
-
-                <i class="fa-solid fa-users"></i>
-
-                <span>Users</span>
-
-            </a>
-
-
-            <!-- PRODUCTS -->
-
-            <a href="products.php" class="active">
-
-                <i class="fa-solid fa-box"></i>
-
-                <span>Products</span>
-
-            </a>
-
-
-            <!-- CATEGORIES -->
-
-            <a href="categories.php">
-
-                <i class="fa-solid fa-list"></i>
-
-                <span>Categories</span>
-
-            </a>
-
-
-            <!-- REPORTS -->
-
-            <a href="reports.php">
-
-                <i class="fa-solid fa-flag"></i>
-
-                <span>Reports</span>
-
-            </a>
-
-
-            <!-- WEBSITE -->
-
-            <a href="../homepage/homepage.php">
-
-                <i class="fa-solid fa-globe"></i>
-
-                <span>Visit Website</span>
-
-            </a>
-
-
-            <!-- LOGOUT -->
-
-            <a href="logout.php" class="logout-link">
-
-                <i class="fa-solid fa-right-from-bracket"></i>
-
-                <span>Logout</span>
-
-            </a>
-
-
-        </nav>
-
-    </aside>
+</aside>
 
 
 
@@ -305,9 +255,7 @@ $totalProducts = mysqli_num_rows($result);
 
             <div class="admin-account">
 
-
                 <i class="fa-solid fa-circle-user account-icon"></i>
-
 
                 <div class="account-info">
 
@@ -387,7 +335,25 @@ $totalProducts = mysqli_num_rows($result);
                 <i class="fa-solid fa-circle-exclamation"></i>
 
                 <span>
-                    Unable to complete the requested action.
+
+                    <?php
+
+                    if ($_GET['error'] === 'failed') {
+
+                        echo "Unable to complete the requested action.";
+
+                    } elseif ($_GET['error'] === 'notfound') {
+
+                        echo "Product not found.";
+
+                    } else {
+
+                        echo "Something went wrong.";
+
+                    }
+
+                    ?>
+
                 </span>
 
 
@@ -416,6 +382,7 @@ $totalProducts = mysqli_num_rows($result);
 
             <form
                 method="GET"
+                action="products.php"
                 id="productFilterForm"
             >
 
@@ -439,8 +406,6 @@ $totalProducts = mysqli_num_rows($result);
                         autocomplete="off"
                     >
 
-
-                    <!-- LOADING -->
 
                     <span
                         class="search-loading"
@@ -522,7 +487,6 @@ $totalProducts = mysqli_num_rows($result);
 
                 </a>
 
-
             </form>
 
         </div>
@@ -563,8 +527,6 @@ $totalProducts = mysqli_num_rows($result);
 
                 </div>
 
-
-                <!-- COUNT -->
 
                 <div class="product-count">
 
@@ -651,7 +613,6 @@ $totalProducts = mysqli_num_rows($result);
 
                                         <?php if (!empty($product['image'])) { ?>
 
-
                                             <img
                                                 src="../uploads/<?php
                                                 echo htmlspecialchars(
@@ -665,16 +626,13 @@ $totalProducts = mysqli_num_rows($result);
                                                 ?>"
                                             >
 
-
                                         <?php } else { ?>
-
 
                                             <div class="no-product-image">
 
                                                 <i class="fa-solid fa-image"></i>
 
                                             </div>
-
 
                                         <?php } ?>
 
@@ -711,7 +669,6 @@ $totalProducts = mysqli_num_rows($result);
                                             </small>
 
                                         </div>
-
 
                                     </div>
 
@@ -818,10 +775,11 @@ $totalProducts = mysqli_num_rows($result);
                                 <td>
 
                                     <span
-                                        class="product-status
-                                        <?php
-                                        echo strtolower(
-                                            $product['status']
+                                        class="product-status <?php
+                                        echo htmlspecialchars(
+                                            strtolower(
+                                                $product['status']
+                                            )
                                         );
                                         ?>"
                                     >
@@ -883,24 +841,18 @@ $totalProducts = mysqli_num_rows($result);
                                             ?>"
                                         >
 
-                                            <?php
-                                            if (
+                                            <?php if (
                                                 $product['status']
                                                 === 'available'
-                                            ) {
-                                            ?>
+                                            ) { ?>
 
                                                 <i class="fa-solid fa-check"></i>
 
-                                            <?php
-                                            } else {
-                                            ?>
+                                            <?php } else { ?>
 
                                                 <i class="fa-solid fa-rotate-left"></i>
 
-                                            <?php
-                                            }
-                                            ?>
+                                            <?php } ?>
 
                                         </a>
 
@@ -936,7 +888,7 @@ $totalProducts = mysqli_num_rows($result);
                     <?php } else { ?>
 
 
-                        <!-- NO PRODUCTS -->
+                        <!-- EMPTY -->
 
                         <tr>
 
@@ -958,8 +910,18 @@ $totalProducts = mysqli_num_rows($result);
 
 
                                 <p>
-                                    No products match your current search
-                                    or filter.
+
+                                    <?php if ($search !== '') { ?>
+
+                                        No products matched
+                                        "<strong><?php echo htmlspecialchars($search); ?></strong>".
+
+                                    <?php } else { ?>
+
+                                        No products match your current filter.
+
+                                    <?php } ?>
+
                                 </p>
 
 
@@ -998,7 +960,7 @@ $totalProducts = mysqli_num_rows($result);
 
 
 <!-- =========================================================
-     SEARCH DEBOUNCE
+     JAVASCRIPT
 ========================================================= -->
 
 <script>
@@ -1025,7 +987,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     /* =========================================
-       SEARCH DEBOUNCE
+       SEARCH
     ========================================= */
 
     searchInput.addEventListener("input", function () {
@@ -1071,34 +1033,34 @@ document.addEventListener("DOMContentLoaded", function () {
 
     });
 
+
+    /* =========================================
+       AUTO HIDE MESSAGE
+    ========================================= */
+
+    setTimeout(function () {
+
+        const messages =
+            document.querySelectorAll(".admin-message");
+
+        messages.forEach(function (message) {
+
+            message.style.opacity = "0";
+
+            message.style.transform =
+                "translateY(-5px)";
+
+            setTimeout(function () {
+
+                message.remove();
+
+            }, 300);
+
+        });
+
+    }, 4000);
+
 });
-
-
-
-/* =========================================
-   AUTO HIDE MESSAGE
-========================================= */
-
-setTimeout(function () {
-
-    const messages =
-        document.querySelectorAll(".admin-message");
-
-    messages.forEach(function (message) {
-
-        message.style.opacity = "0";
-
-        message.style.transform = "translateY(-5px)";
-
-        setTimeout(function () {
-
-            message.remove();
-
-        }, 300);
-
-    });
-
-}, 4000);
 
 </script>
 

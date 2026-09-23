@@ -72,13 +72,16 @@
         <meta charset="UTF-8">
 
         <title>Admin Dashboard | SecondPasal</title>
-        <link rel="stylesheet" href="../assets/css/admin_sidebar.css">
-        <link rel="stylesheet" href="../assets/css/admin_dashboard.css">
 
-        <link rel="stylesheet"
-            href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-            <!-- Chart.js -->
+        
+       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+<link rel="stylesheet" href="../assets/css/admin_sidebar.css">
+
+<link rel="stylesheet" href="../assets/css/admin_dashboard.css">
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
 
     </head>
 
