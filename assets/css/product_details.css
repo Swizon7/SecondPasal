@@ -496,21 +496,34 @@ body{
 
 
 /* Message */
+.chat-seller-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 
-.message-btn{
-    background:#355E3B;
+    gap: 8px;
 
-    color:#fff;
+    padding: 11px 18px;
+
+    background: #355e3b;
+    color: #fff;
+
+    border-radius: 8px;
+
+    text-decoration: none;
+
+    font-family: "Poppins", sans-serif;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    transition: .2s ease;
 }
 
-.message-btn:hover{
-    background:#2c4d31;
-
-    transform:translateY(-2px);
-
-    box-shadow:0 7px 15px rgba(53,94,59,.18);
+.chat-seller-btn:hover {
+    background: #2d5032;
+    transform: translateY(-1px);
 }
-
 
 /* Wishlist */
 

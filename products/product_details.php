@@ -558,16 +558,34 @@ function changeProductImage(thumbnail) {
 
                     <?php if ($productStatus === 'available') { ?>
 
-                        <a
-                            href="../chat/chat.php?user=<?php echo (int) $product['user_id']; ?>&product=<?php echo (int) $product['id']; ?>"
-                            class="message-btn">
+                   <?php if (isset($_SESSION['user_id'])) { ?>
 
-                            <i class="fa-solid fa-comment"></i>
+    <?php if ((int)$_SESSION['user_id'] !== (int)$product['user_id']) { ?>
 
-                            Message Seller
+    
+<a href="../chat/chat.php?user=<?php echo (int)$product['user_id']; ?>&product=<?php echo (int)$product['id']; ?>"
+   class="chat-seller-btn">
 
-                        </a>
+    <i class="fa-solid fa-message"></i>
+    Message Seller
 
+</a>
+
+
+
+    <?php } ?>
+
+<?php } else { ?>
+
+    <a
+        href="../login/login.php"
+        class="chat-seller-btn"
+    >
+        <i class="fa-solid fa-comments"></i>
+        Login to Chat
+    </a>
+
+<?php } ?>
                     <?php } else { ?>
 
                         <span class="sold-message">

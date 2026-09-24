@@ -215,6 +215,12 @@ $current = basename($_SERVER['PHP_SELF']);
                             Profile
 
                         </a>
+                        
+<a href="../chat/messages.php">
+    <i class="fa-solid fa-comments"></i>
+    Messages
+</a>
+
 
 
                         <?php
