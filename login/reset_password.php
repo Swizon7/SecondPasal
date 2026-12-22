@@ -72,6 +72,7 @@ value="<?php echo htmlspecialchars($token); ?>">
 type="password"
 id="password"
 name="password"
+minlength="8"
 required>
 
 <i class="fa-solid fa-eye toggle-password"

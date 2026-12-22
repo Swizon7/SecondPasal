@@ -1,3 +1,4 @@
+
 <?php
 date_default_timezone_set('Asia/Kathmandu');
 
@@ -13,6 +14,12 @@ $token = $_POST['token'];
 $password = $_POST['password'];
 $confirm = $_POST['confirm_password'];
 
+// Check minimum password length
+if (strlen($password) < 8) {
+    die("Password must be at least 8 characters long.");
+}
+
+// Check whether passwords match
 if ($password != $confirm) {
     die("Passwords do not match.");
 }
