@@ -6,6 +6,7 @@ use PHPMailer\PHPMailer\Exception;
 require_once __DIR__ . '/../PHPMailer/src/Exception.php';
 require_once __DIR__ . '/../PHPMailer/src/PHPMailer.php';
 require_once __DIR__ . '/../PHPMailer/src/SMTP.php';
+require_once __DIR__ . '/mail_config.php';
 
 function sendResetEmail($toEmail, $toName, $resetLink)
 {
@@ -191,3 +192,107 @@ function sendVerificationEmail($toEmail, $toName, $verificationLink)
         return false;
     }
 }
+function sendReportResolvedEmail(
+    $toEmail,
+    $toName,
+    $productTitle,
+    $reason,
+    $remarks
+) {
+    if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+        return false;
+    }
+
+    $mail = new PHPMailer(true);
+
+    try {
+
+        $mail->isSMTP();
+
+        $mail->Host = SECOND_PASAL_MAIL_HOST;
+        $mail->SMTPAuth = true;
+
+        $mail->Username = SECOND_PASAL_MAIL_USERNAME;
+        $mail->Password = SECOND_PASAL_MAIL_PASSWORD;
+
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Port = SECOND_PASAL_MAIL_PORT;
+
+        $mail->CharSet = 'UTF-8';
+
+        $mail->setFrom(
+            SECOND_PASAL_MAIL_FROM,
+            SECOND_PASAL_MAIL_FROM_NAME
+        );
+
+        $mail->addAddress($toEmail, $toName);
+
+        $mail->isHTML(true);
+
+        $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
+        $safeProduct = htmlspecialchars($productTitle, ENT_QUOTES, 'UTF-8');
+        $safeReason = htmlspecialchars($reason, ENT_QUOTES, 'UTF-8');
+        $safeRemarks = nl2br(htmlspecialchars($remarks, ENT_QUOTES, 'UTF-8'));
+
+        $mail->Subject = "Update on Your SecondPasal Report";
+
+        $mail->Body = "
+            <div style='font-family:Arial,sans-serif;
+                        max-width:600px;
+                        margin:auto;
+                        padding:25px;
+                        color:#333;'>
+
+                <h2 style='color:#355E3B;'>
+                    Your Report Has Been Resolved
+                </h2>
+
+                <p>Hello <strong>{$safeName}</strong>,</p>
+
+                <p>
+                    Our admin team has reviewed your report
+                    and marked it as resolved.
+                </p>
+
+                <div style='background:#f5f8f5;
+                            padding:18px;
+                            border-radius:8px;'>
+
+                    <p><strong>Product:</strong> {$safeProduct}</p>
+
+                    <p><strong>Report Reason:</strong> {$safeReason}</p>
+
+                    <p>
+                        <strong>Admin Remarks:</strong><br>
+                        {$safeRemarks}
+                    </p>
+
+                </div>
+
+                <p>Thank you for helping keep SecondPasal safe.</p>
+
+                <strong>SecondPasal Team</strong>
+
+            </div>
+        ";
+
+        $mail->AltBody =
+            "Hello $toName,\n\n" .
+            "Your report has been resolved.\n" .
+            "Product: $productTitle\n" .
+            "Reason: $reason\n" .
+            "Admin Remarks: $remarks\n\n" .
+            "SecondPasal Team";
+
+        $mail->send();
+
+        return true;
+
+    } catch (Exception $e) {
+
+        error_log("Report Email Error: " . $mail->ErrorInfo);
+
+        return false;
+    }
+}
+?>

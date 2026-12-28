@@ -1,13 +1,24 @@
+
 <?php
 
 session_start();
 include("../db.php");
 
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+// Check admin login
+if (
+    !isset($_SESSION['user_id']) ||
+    !isset($_SESSION['role']) ||
+    $_SESSION['role'] !== 'admin'
+) {
     header("Location: admin_login.php?error=unauthorized");
     exit();
 }
 
+// Generate CSRF token
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+// Status filter
 $status = isset($_GET['status']) ? trim($_GET['status']) : '';
 
 $allowedStatuses = ['pending', 'resolved'];
@@ -17,14 +28,72 @@ if (!in_array($status, $allowedStatuses, true)) {
 }
 
 $where = '';
-$params = [];
-$types = '';
 
 if ($status !== '') {
     $where = "WHERE reports.status = ?";
-    $params[] = $status;
-    $types = 's';
 }
+
+/* ==========================
+   PAGINATION SETTINGS
+========================== */
+
+$limit = 10;
+
+$page = filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT);
+
+if ($page === false || $page === null || $page < 1) {
+    $page = 1;
+}
+
+/* ==========================
+   COUNT TOTAL REPORTS
+========================== */
+
+$countSql = "
+    SELECT COUNT(*) AS total
+    FROM reports
+
+    INNER JOIN users
+        ON users.id = reports.reporter_id
+
+    INNER JOIN products
+        ON products.id = reports.product_id
+
+    INNER JOIN users AS seller
+        ON seller.id = products.user_id
+
+    $where
+";
+
+$countStmt = mysqli_prepare($conn, $countSql);
+
+if (!$countStmt) {
+    die("Unable to count reports.");
+}
+
+if ($status !== '') {
+    mysqli_stmt_bind_param($countStmt, "s", $status);
+}
+
+mysqli_stmt_execute($countStmt);
+
+$countResult = mysqli_stmt_get_result($countStmt);
+
+$totalReports = (int) mysqli_fetch_assoc($countResult)['total'];
+
+/* Calculate total pages */
+
+$totalPages = max(1, (int) ceil($totalReports / $limit));
+
+if ($page > $totalPages) {
+    $page = $totalPages;
+}
+
+$offset = ($page - 1) * $limit;
+
+/* ==========================
+   FETCH CURRENT PAGE REPORTS
+========================== */
 
 $sql = "
     SELECT
@@ -32,32 +101,57 @@ $sql = "
         reports.reason,
         reports.description,
         reports.status,
+        reports.admin_remarks,
         reports.created_at,
         users.name AS reporter_name,
         products.id AS product_id,
         products.title AS product_title,
         seller.name AS seller_name
+
     FROM reports
+
     INNER JOIN users
         ON users.id = reports.reporter_id
+
     INNER JOIN products
         ON products.id = reports.product_id
+
     INNER JOIN users AS seller
         ON seller.id = products.user_id
+
     $where
+
     ORDER BY reports.id DESC
+
+    LIMIT ? OFFSET ?
 ";
 
 $stmt = mysqli_prepare($conn, $sql);
 
-if ($types !== '') {
-    mysqli_stmt_bind_param($stmt, $types, ...$params);
+if (!$stmt) {
+    die("Unable to load reports.");
+}
+
+if ($status !== '') {
+    mysqli_stmt_bind_param(
+        $stmt,
+        "sii",
+        $status,
+        $limit,
+        $offset
+    );
+} else {
+    mysqli_stmt_bind_param(
+        $stmt,
+        "ii",
+        $limit,
+        $offset
+    );
 }
 
 mysqli_stmt_execute($stmt);
 
 $result = mysqli_stmt_get_result($stmt);
-
 ?>
 
 <!DOCTYPE html>
@@ -68,8 +162,8 @@ $result = mysqli_stmt_get_result($stmt);
 <meta charset="UTF-8">
 
 <title>Reports | SecondPasal</title>
+
 <link rel="stylesheet" href="../assets/css/admin_sidebar.css">
-<link rel="stylesheet" href="../assets/css/admin_dashboard.css">
 <link rel="stylesheet" href="../assets/css/admin_reports.css">
 
 <link rel="stylesheet"
@@ -80,6 +174,8 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 <body>
 
 <div class="admin-layout">
+
+<!-- SIDEBAR -->
 
 <aside class="sidebar">
 
@@ -131,7 +227,12 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 </aside>
 
+
+<!-- MAIN CONTENT -->
+
 <main class="admin-main">
+
+    <!-- TOPBAR -->
 
     <div class="topbar">
 
@@ -153,19 +254,59 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
     </div>
 
-    <?php if (isset($_GET['success'])) { ?>
+
+    <!-- SUCCESS AND ERROR MESSAGES -->
+
+    <?php if (
+        isset($_GET['success']) &&
+        $_GET['success'] === 'resolved'
+    ) { ?>
 
         <div class="admin-success">
 
             <i class="fa-solid fa-circle-check"></i>
 
-            Report updated successfully.
+            Report resolved successfully. Remarks saved.
+
+            <?php if (($_GET['email'] ?? '') === 'sent') { ?>
+
+                Reporter notification email sent.
+
+            <?php } else { ?>
+
+                Email could not be sent. Please check mail configuration.
+
+            <?php } ?>
+
+        </div>
+
+    <?php } elseif (isset($_GET['error'])) { ?>
+
+        <div class="admin-error">
+
+            <?php
+
+            $errors = [
+                'invalid' => 'Please enter valid resolution remarks.',
+                'notfound' => 'Report not found or already resolved.',
+                'failed' => 'Unable to update the report.',
+                'csrf' => 'Session expired. Refresh the page and try again.'
+            ];
+
+            echo htmlspecialchars(
+                $errors[$_GET['error']] ?? 'Something went wrong.'
+            );
+
+            ?>
 
         </div>
 
     <?php } ?>
 
-    <div class="reports-toolbar">
+
+    <!-- STATUS FILTER -->
+
+    <div class="report-filters">
 
         <a
             href="reports.php"
@@ -193,6 +334,9 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
     </div>
 
+
+    <!-- REPORTS TABLE -->
+
     <div class="reports-card">
 
         <div class="table-container">
@@ -202,14 +346,17 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
                 <thead>
 
                     <tr>
+
                         <th>ID</th>
                         <th>Product</th>
                         <th>Reporter</th>
                         <th>Reason</th>
                         <th>Description</th>
                         <th>Status</th>
+                        <th>Admin Remarks</th>
                         <th>Date</th>
                         <th>Action</th>
+
                     </tr>
 
                 </thead>
@@ -229,7 +376,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
                             <td>
 
                                 <a
-                                    href="../products/product_details.php?id=<?php echo $report['product_id']; ?>"
+                                    href="../products/product_details.php?id=<?php echo (int)$report['product_id']; ?>"
                                     target="_blank">
 
                                     <?php echo htmlspecialchars($report['product_title']); ?>
@@ -246,9 +393,14 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
                                 <?php echo htmlspecialchars($report['reason']); ?>
                             </td>
 
-                            <td class="description-cell">
-                                <?php echo htmlspecialchars($report['description']); ?>
-                            </td>
+                           <td class="description-cell">
+    <div
+        class="description-text"
+        title="<?php echo htmlspecialchars($report['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+    >
+        <?php echo htmlspecialchars($report['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>
+    </div>
+</td>
 
                             <td>
 
@@ -260,26 +412,62 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
                             </td>
 
+                            <!-- ADMIN REMARKS -->
+
+                            <td class="remarks-cell">
+
+                                <?php if (!empty($report['admin_remarks'])) { ?>
+
+                                    <?php echo nl2br(htmlspecialchars($report['admin_remarks'])); ?>
+
+                                <?php } else { ?>
+
+                                    <span class="muted-text">
+                                        Not resolved yet
+                                    </span>
+
+                                <?php } ?>
+
+                            </td>
+
                             <td>
+
                                 <?php
                                 echo date(
                                     "Y-m-d",
                                     strtotime($report['created_at'])
                                 );
                                 ?>
+
                             </td>
+
+                            <!-- ACTION -->
 
                             <td>
 
                                 <?php if ($report['status'] === 'pending') { ?>
 
-                                    <a
-                                        href="report_action.php?action=resolve&id=<?php echo $report['id']; ?>"
-                                        class="resolve-btn">
+                                    <button
+                                        type="button"
+                                        class="resolve-btn open-resolve-dialog"
+
+                                        data-report-id="<?php echo (int)$report['id']; ?>"
+
+                                        data-product="<?php echo htmlspecialchars(
+                                            $report['product_title'],
+                                            ENT_QUOTES,
+                                            'UTF-8'
+                                        ); ?>"
+
+                                        data-reason="<?php echo htmlspecialchars(
+                                            $report['reason'],
+                                            ENT_QUOTES,
+                                            'UTF-8'
+                                        ); ?>">
 
                                         Resolve
 
-                                    </a>
+                                    </button>
 
                                 <?php } else { ?>
 
@@ -299,7 +487,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
                     <tr>
 
-                        <td colspan="8" class="no-data">
+                        <td colspan="9" class="no-data">
                             No reports found.
                         </td>
 
@@ -314,11 +502,264 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
         </div>
 
     </div>
+<!-- PAGINATION -->
 
+<div class="pagination-wrapper">
+
+    <div class="pagination-info">
+
+        Showing
+        <?php echo $totalReports > 0 ? $offset + 1 : 0; ?>
+
+        to
+
+        <?php echo min($offset + $limit, $totalReports); ?>
+
+        of <?php echo $totalReports; ?> reports
+
+    </div>
+
+    <?php if ($totalPages > 1) { ?>
+
+        <div class="pagination">
+
+            <!-- Previous -->
+
+            <?php if ($page > 1) { ?>
+
+                <a href="reports.php?<?php echo http_build_query([
+                    'status' => $status,
+                    'page' => $page - 1
+                ]); ?>">
+
+                    <i class="fa-solid fa-chevron-left"></i>
+                    Previous
+
+                </a>
+
+            <?php } ?>
+
+            <!-- Page Numbers -->
+
+            <?php for ($i = 1; $i <= $totalPages; $i++) { ?>
+
+                <a
+                    href="reports.php?<?php echo http_build_query([
+                        'status' => $status,
+                        'page' => $i
+                    ]); ?>"
+                    class="<?php echo ($page == $i) ? 'active' : ''; ?>"
+                >
+
+                    <?php echo $i; ?>
+
+                </a>
+
+            <?php } ?>
+
+            <!-- Next -->
+
+            <?php if ($page < $totalPages) { ?>
+
+                <a href="reports.php?<?php echo http_build_query([
+                    'status' => $status,
+                    'page' => $page + 1
+                ]); ?>">
+
+                    Next
+                    <i class="fa-solid fa-chevron-right"></i>
+
+                </a>
+
+            <?php } ?>
+
+        </div>
+
+    <?php } ?>
+
+</div>
 </main>
 
 </div>
 
-</body>
 
+<!-- CUSTOM RESOLVE DIALOG -->
+
+<div class="dialog-overlay" id="resolveDialog">
+
+    <div class="resolve-dialog">
+
+        <button
+            type="button"
+            class="dialog-close"
+            id="closeResolveDialog">
+
+            <i class="fa-solid fa-xmark"></i>
+
+        </button>
+
+        <div class="dialog-icon">
+            <i class="fa-solid fa-clipboard-check"></i>
+        </div>
+
+        <h2>Resolve Report</h2>
+
+        <p class="dialog-subtitle">
+            Add remarks explaining how this report was handled.
+        </p>
+
+
+        <div class="dialog-report-info">
+
+            <p>
+                <strong>Product:</strong>
+                <span id="dialogProduct"></span>
+            </p>
+
+            <p>
+                <strong>Reason:</strong>
+                <span id="dialogReason"></span>
+            </p>
+
+        </div>
+
+
+        <form
+            action="report_action.php"
+            method="POST"
+            id="resolveReportForm">
+
+            <input
+                type="hidden"
+                name="report_id"
+                id="dialogReportId">
+
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+
+
+            <label>Resolution Remarks</label>
+
+            <textarea
+                name="admin_remarks"
+                id="adminRemarks"
+                rows="4"
+                maxlength="1000"
+                placeholder="Enter your resolution remarks..."
+                required></textarea>
+
+
+            <div class="dialog-hint">
+                These remarks will also be sent to the reporter by email.
+            </div>
+
+
+            <div class="dialog-actions">
+
+                <button
+                    type="button"
+                    class="dialog-cancel"
+                    id="cancelResolveDialog">
+
+                    Cancel
+
+                </button>
+
+                <button
+                    type="submit"
+                    class="dialog-submit">
+
+                    <i class="fa-solid fa-check"></i>
+                    Resolve Report
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<!-- JAVASCRIPT -->
+
+<script>
+
+const resolveDialog = document.getElementById('resolveDialog');
+
+const resolveForm = document.getElementById('resolveReportForm');
+
+
+// Open dialog
+document.querySelectorAll('.open-resolve-dialog').forEach(button => {
+
+    button.addEventListener('click', function() {
+
+        document.getElementById('dialogReportId').value =
+            this.dataset.reportId;
+
+        document.getElementById('dialogProduct').textContent =
+            this.dataset.product;
+
+        document.getElementById('dialogReason').textContent =
+            this.dataset.reason;
+
+        resolveDialog.classList.add('show');
+
+        document.getElementById('adminRemarks').focus();
+
+    });
+
+});
+
+
+// Close dialog
+function closeResolveDialog() {
+
+    resolveDialog.classList.remove('show');
+
+    resolveForm.reset();
+
+}
+
+
+// Close button
+document.getElementById('closeResolveDialog')
+.addEventListener('click', closeResolveDialog);
+
+
+// Cancel button
+document.getElementById('cancelResolveDialog')
+.addEventListener('click', closeResolveDialog);
+
+
+// Click outside dialog
+resolveDialog.addEventListener('click', function(event) {
+
+    if (event.target === resolveDialog) {
+        closeResolveDialog();
+    }
+
+});
+
+
+// Escape key
+document.addEventListener('keydown', function(event) {
+
+    if (
+        event.key === 'Escape' &&
+        resolveDialog.classList.contains('show')
+    ) {
+        closeResolveDialog();
+    }
+
+});
+
+</script>
+
+</body>
 </html>
