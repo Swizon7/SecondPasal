@@ -29,6 +29,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $price = (float) $_POST['price'];
     $condition = $_POST['condition_type'];
     $location = trim($_POST['location']);
+    $allowedText = strip_tags($description, '<p><br><strong><b><em><i><u><h2><h3><ol><ul><li><a>');
 
     // Basic validation
     if (
@@ -217,6 +218,7 @@ include("../includes/header.php");
 
 ?>
 <link rel="stylesheet" href="../assets/css/upload_product.css">
+<link href="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.snow.css" rel="stylesheet">
 
 <div class="upload-page">
 
@@ -440,19 +442,26 @@ include("../includes/header.php");
 
             <!-- Description -->
 
-            <div class="form-group">
+            <!-- Description -->
 
-                <label>
-                    Description
-                </label>
+<div class="form-group">
 
-                <textarea
-                    name="description"
-                    rows="6"
-                    placeholder="Describe your product..."
-                    required><?php echo isset($_POST['description']) ? htmlspecialchars($_POST['description']) : ''; ?></textarea>
+    <label>Product Description</label>
 
-            </div>
+    <div id="editor-container">
+        <?php
+        if (isset($_POST['description'])) {
+            echo $_POST['description'];
+        }
+        ?>
+    </div>
+
+    <input
+        type="hidden"
+        name="description"
+        id="description"
+    >
+
 </div>
             <!-- Image -->
 
@@ -533,8 +542,35 @@ include("../includes/header.php");
     </div>
 
 </div>
+<script src="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js"></script>
+
+<script>
+const quill = new Quill('#editor-container', {
+    theme: 'snow',
+
+    placeholder: 'Describe your product...',
+
+    modules: {
+        toolbar: [
+            ['bold', 'italic', 'underline'],
+            [{ header: [2, 3, false] }],
+            [{ list: 'ordered' }, { list: 'bullet' }],
+            [{ align: [] }],
+            ['link'],
+            ['clean']
+        ]
+    }
+});
+
+document.querySelector('form').addEventListener('submit', function () {
+    document.getElementById('description').value =
+        quill.root.innerHTML;
+});
+</script>
 
 <script src="../assets/js/upload_product.js"></script>
+
+
 
 </body>
 

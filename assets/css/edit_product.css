@@ -1325,3 +1325,385 @@
 .edit-card button {
     font-family: 'Poppins', sans-serif;
 }
+
+/* Rich Text Editor */
+
+#edit-description-editor {
+    min-height: 180px;
+    background: #fff;
+    font-family: inherit;
+    font-size: 14px;
+}
+
+#edit-description-editor .ql-editor {
+    min-height: 180px;
+    line-height: 1.7;
+}
+
+#edit-description-editor .ql-toolbar.ql-snow {
+    background: #f8faf8;
+    border-radius: 8px 8px 0 0;
+}
+
+#edit-description-editor .ql-container.ql-snow {
+    border-radius: 0 0 8px 8px;
+}
+
+#edit-description-editor .ql-editor.ql-blank::before {
+    color: #aaa;
+    font-style: normal;
+}
+
+/* =================================
+   MAIN PHOTO EDITOR
+================================= */
+
+.main-photo-editor {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    gap: 25px;
+    align-items: center;
+    padding: 22px;
+    margin-top: 18px;
+    background: #f8faf8;
+    border: 1px solid #e1e9e1;
+    border-radius: 14px;
+}
+
+.main-photo-preview-wrap {
+    height: 190px;
+    position: relative;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #e9eee9;
+}
+
+#mainImagePreview {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+.main-preview-badge {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    background: #ffffff;
+    color: #287a4b;
+    padding: 7px 11px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.main-upload-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.main-upload-controls h3 {
+    margin: 0;
+    font-size: 17px;
+}
+
+.main-upload-controls p {
+    margin: 0;
+    color: #777;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+#mainImage {
+    display: none;
+}
+
+.choose-main-image {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 18px;
+    background: #287a4b;
+    color: #fff;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.choose-main-image:hover {
+    background: #1e613b;
+}
+
+.main-file-name {
+    color: #287a4b;
+    font-size: 12px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.main-upload-controls small {
+    color: #888;
+    font-size: 11px;
+}
+
+.clear-main-image {
+    border: 1px solid #ddd;
+    background: white;
+    color: #555;
+    border-radius: 7px;
+    padding: 9px 13px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.clear-main-image:hover {
+    background: #f1f1f1;
+}
+
+@media (max-width: 650px) {
+    .main-photo-editor {
+        grid-template-columns: 1fr;
+    }
+
+    .main-photo-preview-wrap {
+        width: 100%;
+    }
+}
+
+/* =====================================
+   EXISTING PHOTO REMOVE BUTTON
+===================================== */
+
+.edit-photo-card {
+    position: relative;
+}
+
+.remove-existing-photo {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 11px;
+    background: #fff;
+    color: #dc3545;
+    border: 1px solid #f1c5c9;
+    border-radius: 7px;
+    text-decoration: none;
+    font-size: 11px;
+    font-weight: 600;
+    z-index: 5;
+    transition: 0.2s;
+}
+
+.remove-existing-photo:hover {
+    background: #dc3545;
+    color: white;
+}
+
+
+/* =====================================
+   ADD MORE PHOTOS
+===================================== */
+
+.add-photos-area {
+    margin-top: 28px;
+}
+
+.add-photos-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 15px;
+}
+
+.add-photos-heading h3 {
+    margin: 0 0 6px;
+    font-size: 16px;
+}
+
+.add-photos-heading p {
+    margin: 0;
+    color: #777;
+    font-size: 12px;
+}
+
+.photo-limit-badge {
+    padding: 8px 12px;
+    background: #eef6ef;
+    color: #287a4b;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+
+/* UPLOAD BOX */
+
+#editUploadBox {
+    position: relative;
+    border: 2px dashed #b9cdbd;
+    background: #f8fbf8;
+    border-radius: 13px;
+    padding: 30px 15px;
+    text-align: center;
+    transition: 0.2s;
+    cursor: pointer;
+}
+
+#editUploadBox:hover,
+#editUploadBox.drag-active {
+    border-color: #287a4b;
+    background: #eef7ef;
+}
+
+#newImages {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 2;
+}
+
+.edit-upload-content {
+    pointer-events: none;
+}
+
+.edit-upload-content .upload-icon {
+    font-size: 32px;
+    color: #287a4b;
+    margin-bottom: 12px;
+}
+
+.edit-upload-content strong {
+    display: block;
+    font-size: 14px;
+    margin-bottom: 7px;
+}
+
+.edit-upload-content span {
+    display: block;
+    color: #777;
+    font-size: 12px;
+    margin-bottom: 7px;
+}
+
+.edit-upload-content .browse-photo-text {
+    color: #287a4b;
+    font-weight: 600;
+    margin: 12px 0;
+}
+
+.edit-upload-content small {
+    display: block;
+    color: #999;
+    font-size: 11px;
+}
+
+
+/* COUNTER */
+
+.edit-photo-counter {
+    margin-top: 12px;
+    color: #287a4b;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+
+/* =====================================
+   NEW PHOTO PREVIEW GRID
+===================================== */
+
+.edit-new-preview {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+    margin-top: 18px;
+}
+
+.edit-new-photo {
+    position: relative;
+    min-width: 0;
+    height: 160px;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid #e0e6e0;
+    background: #f4f6f4;
+}
+
+.edit-new-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.new-photo-number {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    background: #287a4b;
+    color: white;
+    border-radius: 5px;
+    padding: 5px 8px;
+    font-size: 11px;
+}
+
+.remove-new-photo {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 50%;
+    background: #dc3545;
+    color: white;
+    cursor: pointer;
+    font-size: 13px;
+    transition: 0.2s;
+}
+
+.remove-new-photo:hover {
+    background: #a91e2c;
+    transform: scale(1.08);
+}
+
+.new-photo-label {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 8px;
+    background: rgba(0, 0, 0, 0.7);
+    color: white;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 650px) {
+    .edit-new-preview {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .add-photos-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

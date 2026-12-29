@@ -1,7 +1,195 @@
 <?php
 
+
+
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+
 session_start();
 include("../db.php");
+
+function sanitizeProductDescription($html)
+{
+    $html = (string) $html;
+
+    // Support older descriptions containing plain text
+    if (!preg_match('/<\s*[a-z][^>]*>/i', $html)) {
+        return nl2br(htmlspecialchars(
+            $html,
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        ));
+    }
+
+    // Safe fallback if DOMDocument is unavailable
+    if (!class_exists('DOMDocument')) {
+        return nl2br(htmlspecialchars(
+            strip_tags($html),
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        ));
+    }
+
+    $dom = new DOMDocument('1.0', 'UTF-8');
+
+    $previousSetting = libxml_use_internal_errors(true);
+
+    $loaded = $dom->loadHTML(
+        '<?xml encoding="UTF-8"?><div id="description-root">' .
+        $html .
+        '</div>'
+    );
+
+    libxml_clear_errors();
+    libxml_use_internal_errors($previousSetting);
+
+    if (!$loaded) {
+        return htmlspecialchars(
+            strip_tags($html),
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        );
+    }
+
+    $root = $dom->getElementById('description-root');
+
+    if (!$root) {
+        return htmlspecialchars(
+            strip_tags($html),
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        );
+    }
+
+    $allowedTags = [
+        'p', 'br', 'strong', 'b', 'em', 'i', 'u',
+        'h2', 'h3', 'ol', 'ul', 'li', 'a', 'span'
+    ];
+
+    $clean = function ($parent) use (&$clean, $allowedTags) {
+
+        foreach (iterator_to_array($parent->childNodes) as $node) {
+
+            if ($node->nodeType === XML_COMMENT_NODE) {
+                $parent->removeChild($node);
+                continue;
+            }
+
+            if ($node->nodeType !== XML_ELEMENT_NODE) {
+                continue;
+            }
+
+            $tag = strtolower($node->nodeName);
+
+            // Remove dangerous elements and their contents
+            if (in_array($tag, [
+                'script', 'style', 'iframe',
+                'object', 'embed', 'svg', 'math'
+            ], true)) {
+                $parent->removeChild($node);
+                continue;
+            }
+
+            $classValue = $node->getAttribute('class');
+            $hrefValue = $node->getAttribute('href');
+            $dataListValue = $node->getAttribute('data-list');
+
+            $isQuillUi = (
+                $tag === 'span' &&
+                preg_match('/(?:^|\s)ql-ui(?:\s|$)/', $classValue)
+            );
+
+            $clean($node);
+
+            // Remove unsupported elements but keep safe text
+            if (!in_array($tag, $allowedTags, true)) {
+
+                while ($node->firstChild) {
+                    $parent->insertBefore($node->firstChild, $node);
+                }
+
+                $parent->removeChild($node);
+                continue;
+            }
+
+            // Remove all original attributes
+            while ($node->attributes->length > 0) {
+                $node->removeAttributeNode($node->attributes->item(0));
+            }
+
+            // Keep approved Quill formatting classes
+            if (in_array($tag, ['p', 'h2', 'h3', 'li'], true)) {
+
+                $classes = preg_split('/\s+/', trim($classValue));
+                $safeClasses = [];
+
+                foreach ($classes as $class) {
+
+                    if (in_array($class, [
+                        'ql-align-center',
+                        'ql-align-right',
+                        'ql-align-justify'
+                    ], true)) {
+                        $safeClasses[] = $class;
+                    }
+
+                    if (
+                        $tag === 'li' &&
+                        preg_match('/^ql-indent-[1-8]$/', $class)
+                    ) {
+                        $safeClasses[] = $class;
+                    }
+                }
+
+                if (!empty($safeClasses)) {
+                    $node->setAttribute(
+                        'class',
+                        implode(' ', $safeClasses)
+                    );
+                }
+            }
+
+            // Preserve Quill bullet and ordered list information
+            if (
+                $tag === 'li' &&
+                in_array($dataListValue, ['bullet', 'ordered'], true)
+            ) {
+                $node->setAttribute('data-list', $dataListValue);
+            }
+
+            if ($tag === 'span' && $isQuillUi) {
+                $node->setAttribute('class', 'ql-ui');
+                $node->setAttribute('contenteditable', 'false');
+            }
+
+            // Allow only safe link protocols
+            if ($tag === 'a') {
+
+                $parts = parse_url(trim($hrefValue));
+                $scheme = is_array($parts)
+                    ? strtolower($parts['scheme'] ?? '')
+                    : '';
+
+                if (in_array($scheme, ['http', 'https', 'mailto'], true)) {
+                    $node->setAttribute('href', $hrefValue);
+                    $node->setAttribute('target', '_blank');
+                    $node->setAttribute('rel', 'noopener noreferrer');
+                }
+            }
+        }
+    };
+
+    $clean($root);
+
+    $output = '';
+
+    foreach ($root->childNodes as $child) {
+        $output .= $dom->saveHTML($child);
+    }
+
+    return $output;
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -10,7 +198,7 @@ include("../db.php");
 */
 
 if (!isset($_SESSION['user_id'])) {
-    header("Location: ../login/login.php");
+    header("Location: ../login_Form/login.php");
     exit();
 }
 
@@ -122,6 +310,14 @@ if (mysqli_num_rows($result) === 0) {
 $product = mysqli_fetch_assoc($result);
 
 mysqli_stmt_close($stmt);
+
+// Initialize product values for the edit form
+$title = $product['title'];
+$description = $product['description'];
+$price = $product['price'];
+$location = $product['location'];
+$condition = $product['condition_type'];
+$categoryId = (int) $product['category_id'];
 
 
 /*
@@ -435,8 +631,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $categoryId =
         (int) ($_POST['category_id'] ?? 0);
 
-    $description =
-        trim($_POST['description'] ?? '');
+    $description = sanitizeProductDescription(
+    $_POST['description'] ?? ''
+);
+
+$descriptionText = html_entity_decode(
+    strip_tags($description),
+    ENT_QUOTES | ENT_HTML5,
+    'UTF-8'
+);
+
+$descriptionText = trim(
+    str_replace("\xC2\xA0", ' ', $descriptionText)
+);  
 
     $price =
         (float) ($_POST['price'] ?? 0);
@@ -448,35 +655,44 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         trim($_POST['location'] ?? '');
 
 
+    
+   /*
+|--------------------------------------------------------------------------
+| VALIDATION
+|--------------------------------------------------------------------------
+*/
+
+if (
+    $title === '' ||
+    $descriptionText === '' ||
+    $location === '' ||
+    $categoryId <= 0 ||
+    $price <= 0
+) {
+
+    $error = "Please fill in all required fields correctly.";
+
+} elseif (
+    !in_array(
+        $condition,
+        ['New', 'Like New', 'Good', 'Fair'],
+        true
+    )
+) {
+
+    $error = "Invalid product condition.";
+
+} else {
+
     /*
     |--------------------------------------------------------------------------
-    | VALIDATION
+    | MAIN IMAGE
     |--------------------------------------------------------------------------
     */
 
-    if (
-        $title === '' ||
-        $description === '' ||
-        $location === '' ||
-        $categoryId <= 0 ||
-        $price <= 0
-    ) {
+    $imageName = $product['image'];
 
-        $error =
-            "Please fill in all required fields correctly.";
-
-    } elseif (
-        !in_array(
-            $condition,
-            ['New', 'Like New', 'Good', 'Fair'],
-            true
-        )
-    ) {
-
-        $error =
-            "Invalid product condition.";
-
-    } else {
+    // KEEP ALL YOUR EXISTING IMAGE AND PRODUCT UPDATE CODE HERE.
 
         /*
         |--------------------------------------------------------------------------
@@ -1249,7 +1465,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 }
             }
         }
-    }
+}
 
 
     /*
@@ -1275,7 +1491,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $product['category_id'] =
         $categoryId;
-}
+        }
+
 
 
 /*
@@ -1320,6 +1537,7 @@ include("../includes/header.php");
 ?>
 
 <link rel="stylesheet" href="../assets/css/edit_product.css?v=2">
+<link href="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.snow.css" rel="stylesheet">
 
 
 <div class="edit-page">
@@ -1663,18 +1881,25 @@ include("../includes/header.php");
 
                 <div class="form-group">
 
-                    <label>
-                        Description
-                    </label>
+    <label>
+        Description
+    </label>
 
-                    <textarea
-                        name="description"
-                        rows="6"
-                        placeholder="Describe your product..."
-                        required
-                    ><?php echo htmlspecialchars($product['description']); ?></textarea>
+    <div id="edit-description-editor">
+        <?php
+        echo sanitizeProductDescription(
+            $product['description'] ?? ''
+        );
+        ?>
+    </div>
 
-                </div>
+    <input
+        type="hidden"
+        name="description"
+        id="description"
+    >
+
+</div>
 
             </section>
 
@@ -1812,17 +2037,15 @@ include("../includes/header.php");
                                     count($productImages) > 1
                                 ) { ?>
 
-                                    <a
-                                        href="edit_product.php?id=<?php echo $productId; ?>&remove_photo=<?php echo (int) $imageRow['id']; ?>"
-                                        class="remove-existing-photo"
-                                        title="Remove Photo"
-                                        onclick="return confirm('Are you sure you want to remove this photo?');"
-                                    >
-
-                                        <i class="fa-solid fa-xmark"></i>
-
-                                    </a>
-
+                                   <a
+    href="edit_product.php?id=<?php echo $productId; ?>&remove_photo=<?php echo (int) $imageRow['id']; ?>"
+    class="remove-existing-photo"
+    title="Remove Photo"
+    onclick="return confirm('Are you sure you want to remove this photo?');"
+>
+    <i class="fa-solid fa-trash"></i>
+    <span>Remove</span>
+</a>
                                 <?php } ?>
 
                             </div>
@@ -1838,69 +2061,98 @@ include("../includes/header.php");
                      REPLACE MAIN PHOTO
                 ====================================== -->
 
-                <div class="replace-photo-area">
+               <div class="replace-photo-area">
 
-                    <div class="replace-photo-header">
+    <div class="replace-photo-header">
+        <div>
+            <strong>Change Main Photo</strong>
+            <span>
+                Preview your new photo before saving your changes.
+            </span>
+        </div>
 
-                        <div>
+        <span class="recommended-badge">
+            <i class="fa-solid fa-star"></i>
+            Main Photo
+        </span>
+    </div>
 
-                            <strong>
-                                Replace Main Photo
-                            </strong>
+    <?php
+    $currentMainImage = "no-image.png";
 
-                            <span>
-                                Upload a new image to replace the current main photo.
-                            </span>
+    if (
+        !empty($product['image']) &&
+        file_exists("../uploads/" . $product['image'])
+    ) {
+        $currentMainImage = $product['image'];
+    }
+    ?>
 
-                        </div>
+    <div class="main-photo-editor">
 
-                        <span class="recommended-badge">
-                            <i class="fa-solid fa-star"></i>
-                            Main
-                        </span>
+        <!-- IMAGE PREVIEW -->
 
-                    </div>
+        <div class="main-photo-preview-wrap">
 
+            <img
+                id="mainImagePreview"
+                src="../uploads/<?php echo htmlspecialchars($currentMainImage); ?>"
+                alt="Main Product Photo"
+            >
 
-                    <label
-                        class="main-upload-box"
-                        for="mainImage"
-                    >
+            <span class="main-preview-badge">
+                <i class="fa-solid fa-image"></i>
+                Main Photo
+            </span>
 
-                        <input
-                            type="file"
-                            name="image"
-                            id="mainImage"
-                            accept="image/jpeg,image/png,image/webp"
-                        >
+        </div>
 
-                        <div class="main-upload-content">
+        <!-- UPLOAD CONTROLS -->
 
-                            <div class="main-upload-icon">
-                                <i class="fa-solid fa-image"></i>
-                            </div>
+        <div class="main-upload-controls">
 
-                            <div>
+            <h3>Choose a New Photo</h3>
 
-                                <strong>
-                                    Choose a new main photo
-                                </strong>
+            <p>
+                Select a photo from your computer.
+                It will replace your current main photo after saving.
+            </p>
 
-                                <span>
-                                    JPG, PNG or WEBP • Maximum 5 MB
-                                </span>
+            <input
+                type="file"
+                name="image"
+                id="mainImage"
+                accept="image/jpeg,image/png,image/webp"
+            >
 
-                            </div>
+            <label for="mainImage" class="choose-main-image">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                Choose Image
+            </label>
 
-                            <div class="main-file-name" id="mainFileName">
-                                No new main photo selected
-                            </div>
+            <div class="main-file-name" id="mainFileName">
+                Current main photo is being used.
+            </div>
 
-                        </div>
+            <button
+                type="button"
+                id="clearMainImage"
+                class="clear-main-image"
+                hidden
+            >
+                <i class="fa-solid fa-rotate-left"></i>
+                Cancel Selection
+            </button>
 
-                    </label>
+            <small>
+                JPG, PNG or WEBP · Maximum 5 MB
+            </small>
 
-                </div>
+        </div>
+
+    </div>
+
+</div>
 
 
                 <!-- =====================================
@@ -1913,75 +2165,78 @@ include("../includes/header.php");
 
                     <div class="add-photos-area">
 
-                        <label class="replace-label">
+    <div class="add-photos-heading">
+        <div>
+            <h3>Add More Photos</h3>
+            <p>
+                Select multiple photos and preview them before saving.
+            </p>
+        </div>
 
-                            Add More Photos
+        <span class="photo-limit-badge">
+            <i class="fa-solid fa-images"></i>
+            Maximum 5 photos
+        </span>
+    </div>
 
-                        </label>
+    <!-- UPLOAD AREA -->
 
-                        <div
-                            class="edit-upload-box"
-                            id="editUploadBox"
-                        >
+    <div class="edit-upload-box" id="editUploadBox">
 
-                            <input
-                                type="file"
-                                name="new_images[]"
-                                id="newImages"
-                                accept="image/jpeg,image/png,image/webp"
-                                multiple
-                            >
+        <input
+            type="file"
+            name="new_images[]"
+            id="newImages"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+        >
 
-                            <div class="edit-upload-content">
+        <div class="edit-upload-content">
 
-                                <div class="upload-icon">
+            <div class="upload-icon">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+            </div>
 
-                                    <i class="fa-solid fa-cloud-arrow-up"></i>
+            <strong>
+                Drag and drop your photos here
+            </strong>
 
-                                </div>
+            <span>
+                Or choose photos from your computer
+            </span>
 
-                                <strong>
-                                    Add product photos
-                                </strong>
+            <span class="browse-photo-text">
+                <i class="fa-solid fa-folder-open"></i>
+                Browse Photos
+            </span>
 
-                                <span>
-                                    JPG, PNG or WEBP • Maximum 5 MB per photo
-                                </span>
+            <small>
+                JPG, PNG or WEBP · Maximum 5 MB each
+            </small>
 
-                            </div>
+        </div>
 
-                        </div>
+    </div>
 
+    <!-- PHOTO COUNTER -->
 
-                        <div
-                            class="edit-photo-counter"
-                            id="editPhotoCounter"
-                        >
-                            You can add
-                            <?php echo 5 - count($productImages); ?>
-                            more photos
-                        </div>
+    <div
+        class="edit-photo-counter"
+        id="editPhotoCounter"
+    >
+        You can add
+        <?php echo 5 - count($productImages); ?>
+        more photos
+    </div>
 
+    <!-- NEW PHOTO PREVIEWS -->
 
-                        <div
-                            class="edit-new-preview"
-                            id="editNewPreview"
-                        >
-                        </div>
+    <div
+        class="edit-new-preview"
+        id="editNewPreview"
+    ></div>
 
-                    </div>
-
-                <?php } else { ?>
-
-                    <div class="photo-limit-message">
-
-                        <i class="fa-solid fa-circle-check"></i>
-
-                        <span>
-                            You have reached the maximum of 5 photos.
-                        </span>
-
-                    </div>
+</div>
 
                 <?php } ?>
 
@@ -2116,267 +2371,365 @@ function updatePhotoCounter(count)
     }
 }
 
-
 /*
 |--------------------------------------------------------------------------
-| MAIN IMAGE NAME
+| MAIN IMAGE PREVIEW AND REPLACEMENT
 |--------------------------------------------------------------------------
 */
+
+const mainImagePreview =
+    document.getElementById("mainImagePreview");
+
+const clearMainImage =
+    document.getElementById("clearMainImage");
+
+const originalMainImage =
+    mainImagePreview.src;
+
+let previewObjectURL = null;
+
+
+// Show selected image immediately
 
 if (mainImageInput) {
 
-    mainImageInput.addEventListener(
-        "change",
-        function () {
+    mainImageInput.addEventListener("change", function () {
 
-            if (
-                this.files &&
-                this.files.length > 0
-            ) {
+        const file = this.files[0];
 
-                const file =
-                    this.files[0];
-
-                if (
-                    ![
-                        "image/jpeg",
-                        "image/png",
-                        "image/webp"
-                    ].includes(file.type)
-                ) {
-
-                    alert(
-                        "Only JPG, PNG and WEBP images are allowed."
-                    );
-
-                    this.value = "";
-
-                    mainFileName.textContent =
-                        "No new main photo selected";
-
-                    return;
-                }
-
-
-                if (
-                    file.size >
-                    5 * 1024 * 1024
-                ) {
-
-                    alert(
-                        "Main image must be less than 5 MB."
-                    );
-
-                    this.value = "";
-
-                    mainFileName.textContent =
-                        "No new main photo selected";
-
-                    return;
-                }
-
-
-                mainFileName.textContent =
-                    file.name;
-
-            } else {
-
-                mainFileName.textContent =
-                    "No new main photo selected";
-            }
-
+        if (!file) {
+            return;
         }
+
+        // Validate file type
+
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        ];
+
+        if (!allowedTypes.includes(file.type)) {
+
+            alert("Only JPG, PNG and WEBP images are allowed.");
+
+            resetMainImage();
+
+            return;
+        }
+
+        // Validate file size
+
+        if (file.size > 5 * 1024 * 1024) {
+
+            alert("Main image must be less than 5 MB.");
+
+            resetMainImage();
+
+            return;
+        }
+
+        // Remove previous temporary preview
+
+        if (previewObjectURL) {
+            URL.revokeObjectURL(previewObjectURL);
+        }
+
+        // Create new preview
+
+        previewObjectURL = URL.createObjectURL(file);
+
+        mainImagePreview.src = previewObjectURL;
+
+        mainFileName.textContent =
+            "Selected: " + file.name;
+
+        clearMainImage.hidden = false;
+
+    });
+
+}
+
+
+// Cancel selected image
+
+function resetMainImage() {
+
+    mainImageInput.value = "";
+
+    mainImagePreview.src = originalMainImage;
+
+    mainFileName.textContent =
+        "Current main photo is being used.";
+
+    clearMainImage.hidden = true;
+
+    if (previewObjectURL) {
+
+        URL.revokeObjectURL(previewObjectURL);
+
+        previewObjectURL = null;
+    }
+}
+
+
+if (clearMainImage) {
+
+    clearMainImage.addEventListener(
+        "click",
+        resetMainImage
     );
+
 }
 
 
 /*
 |--------------------------------------------------------------------------
-| MULTIPLE IMAGE SELECTION
+| MULTIPLE IMAGE SELECTION AND REMOVAL
 |--------------------------------------------------------------------------
 */
 
+let selectedNewFiles = [];
+
+const editUploadBox =
+    document.getElementById("editUploadBox");
+
+
+// Update the actual file input
+
+function syncNewImagesInput() {
+
+    const dataTransfer = new DataTransfer();
+
+    selectedNewFiles.forEach(function(file) {
+        dataTransfer.items.add(file);
+    });
+
+    newImagesInput.files = dataTransfer.files;
+}
+
+
+// Display selected image previews
+
+function renderNewImagePreviews() {
+
+    // Release previous preview URLs
+    editNewPreview.querySelectorAll("img").forEach(function(img) {
+        if (img.dataset.objectUrl) {
+            URL.revokeObjectURL(img.dataset.objectUrl);
+        }
+    });
+
+    editNewPreview.innerHTML = "";
+
+    selectedNewFiles.forEach(function(file, index) {
+
+        const card = document.createElement("div");
+        card.className = "edit-new-photo";
+
+        const image = document.createElement("img");
+
+        const objectURL = URL.createObjectURL(file);
+
+        image.src = objectURL;
+        image.alt = "New Product Photo " + (index + 1);
+        image.dataset.objectUrl = objectURL;
+
+        const number = document.createElement("span");
+        number.className = "new-photo-number";
+        number.textContent = index + 1;
+
+        const removeButton = document.createElement("button");
+
+        removeButton.type = "button";
+        removeButton.className = "remove-new-photo";
+        removeButton.title = "Remove this photo";
+        removeButton.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+
+        removeButton.addEventListener("click", function() {
+
+            selectedNewFiles.splice(index, 1);
+
+            syncNewImagesInput();
+
+            renderNewImagePreviews();
+
+            updatePhotoCounter(selectedNewFiles.length);
+
+        });
+
+        const fileName = document.createElement("span");
+
+        fileName.className = "new-photo-label";
+        fileName.textContent = file.name;
+
+        card.appendChild(image);
+        card.appendChild(number);
+        card.appendChild(removeButton);
+        card.appendChild(fileName);
+
+        editNewPreview.appendChild(card);
+
+    });
+
+}
+
+
+// Add and validate new photos
+
+function addNewPhotos(files) {
+
+    Array.from(files).forEach(function(file) {
+
+        if (selectedNewFiles.length >= remainingSlots) {
+
+            alert(
+                "You can add only " +
+                remainingSlots +
+                " more photos."
+            );
+
+            return;
+        }
+
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        ];
+
+        if (!allowedTypes.includes(file.type)) {
+
+            alert(file.name + " is not a supported image.");
+
+            return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+
+            alert(file.name + " is larger than 5 MB.");
+
+            return;
+        }
+
+        // Prevent selecting the same file twice
+
+        const alreadySelected = selectedNewFiles.some(function(existing) {
+
+            return (
+                existing.name === file.name &&
+                existing.size === file.size &&
+                existing.lastModified === file.lastModified
+            );
+
+        });
+
+        if (alreadySelected) {
+            return;
+        }
+
+        selectedNewFiles.push(file);
+
+    });
+
+    syncNewImagesInput();
+
+    renderNewImagePreviews();
+
+    updatePhotoCounter(selectedNewFiles.length);
+
+}
+
+
+// Browse and select photos
+
 if (newImagesInput) {
 
-    updatePhotoCounter(0);
+    newImagesInput.addEventListener("change", function() {
 
+        addNewPhotos(this.files);
 
-    newImagesInput.addEventListener(
-        "change",
-        function () {
+    });
 
-            editNewPreview.innerHTML = "";
-
-            let files =
-                Array.from(this.files);
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Limit number
-            |--------------------------------------------------------------------------
-            */
-
-            if (
-                files.length >
-                remainingSlots
-            ) {
-
-                alert(
-                    "You can add only " +
-                    remainingSlots +
-                    " more photo" +
-                    (remainingSlots === 1
-                        ? "."
-                        : "s.")
-                );
-
-                files =
-                    files.slice(
-                        0,
-                        remainingSlots
-                    );
-            }
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Validate files
-            |--------------------------------------------------------------------------
-            */
-
-            const validFiles = [];
-
-
-            files.forEach(
-                function (file) {
-
-                    if (
-                        ![
-                            "image/jpeg",
-                            "image/png",
-                            "image/webp"
-                        ].includes(file.type)
-                    ) {
-
-                        alert(
-                            file.name +
-                            " is not a JPG, PNG or WEBP image."
-                        );
-
-                        return;
-                    }
-
-
-                    if (
-                        file.size >
-                        5 * 1024 * 1024
-                    ) {
-
-                        alert(
-                            file.name +
-                            " is larger than 5 MB."
-                        );
-
-                        return;
-                    }
-
-
-                    validFiles.push(file);
-
-                }
-            );
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Rebuild input
-            |--------------------------------------------------------------------------
-            */
-
-            const dataTransfer =
-                new DataTransfer();
-
-
-            validFiles.forEach(
-                function (file) {
-
-                    dataTransfer.items.add(
-                        file
-                    );
-
-                }
-            );
-
-
-            this.files =
-                dataTransfer.files;
-
-
-            updatePhotoCounter(
-                validFiles.length
-            );
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Show previews
-            |--------------------------------------------------------------------------
-            */
-
-            validFiles.forEach(
-                function (
-                    file,
-                    index
-                ) {
-
-                    const reader =
-                        new FileReader();
-
-
-                    reader.onload =
-                        function (event) {
-
-                            const preview =
-                                document.createElement(
-                                    "div"
-                                );
-
-                            preview.className =
-                                "edit-new-photo";
-
-
-                            preview.innerHTML = `
-
-                                <img
-                                    src="${event.target.result}"
-                                    alt="New Product Photo ${index + 1}"
-                                >
-
-                                <span class="new-photo-number">
-                                    ${index + 1}
-                                </span>
-
-                            `;
-
-
-                            editNewPreview.appendChild(
-                                preview
-                            );
-
-                        };
-
-
-                    reader.readAsDataURL(
-                        file
-                    );
-
-                }
-            );
-
-        }
-    );
 }
+
+
+// Drag and drop support
+
+if (editUploadBox) {
+
+    editUploadBox.addEventListener("dragover", function(event) {
+
+        event.preventDefault();
+
+        editUploadBox.classList.add("drag-active");
+
+    });
+
+    editUploadBox.addEventListener("dragleave", function() {
+
+        editUploadBox.classList.remove("drag-active");
+
+    });
+
+    editUploadBox.addEventListener("drop", function(event) {
+
+        event.preventDefault();
+
+        editUploadBox.classList.remove("drag-active");
+
+        addNewPhotos(event.dataTransfer.files);
+
+    });
+
+}
+
+updatePhotoCounter(0);
+
+
+
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js"></script>
+
+<script>
+
+const editQuill = new Quill('#edit-description-editor', {
+
+    theme: 'snow',
+
+    placeholder: 'Describe your product...',
+
+    modules: {
+        toolbar: [
+            ['bold', 'italic', 'underline'],
+            [{ header: [2, 3, false] }],
+            [{ list: 'ordered' }, { list: 'bullet' }],
+            [{ align: [] }],
+            ['link'],
+            ['clean']
+        ]
+    }
+
+});
+
+const editForm = document.querySelector('.edit-card form');
+
+editForm.addEventListener('submit', function(event) {
+
+    if (!editQuill.getText().trim()) {
+
+        event.preventDefault();
+
+        alert('Please enter a product description.');
+
+        return;
+    }
+
+    document.getElementById('description').value =
+        editQuill.root.innerHTML;
+
+});
 
 </script>
 

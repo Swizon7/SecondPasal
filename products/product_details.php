@@ -3,6 +3,184 @@
 session_start();
 include("../db.php");
 
+// Clean rich-text description before displaying it
+function sanitizeProductDescription($html)
+{
+    $html = (string) $html;
+
+    // Support older descriptions that contain normal text
+    if (!preg_match('/<\s*[a-z][^>]*>/i', $html)) {
+        return nl2br(htmlspecialchars(
+            $html,
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        ));
+    }
+
+    // Safe fallback if DOMDocument is unavailable
+    if (!class_exists('DOMDocument')) {
+        return nl2br(htmlspecialchars(
+            strip_tags($html),
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        ));
+    }
+
+    $dom = new DOMDocument('1.0', 'UTF-8');
+
+    $previousSetting = libxml_use_internal_errors(true);
+
+    $loaded = $dom->loadHTML(
+        '<?xml encoding="UTF-8"?><div id="description-root">' .
+        $html .
+        '</div>'
+    );
+
+    libxml_clear_errors();
+    libxml_use_internal_errors($previousSetting);
+
+    if (!$loaded) {
+        return htmlspecialchars(
+            strip_tags($html),
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        );
+    }
+
+    $root = $dom->getElementById('description-root');
+
+    if (!$root) {
+        return htmlspecialchars(
+            strip_tags($html),
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        );
+    }
+
+    $allowedTags = [
+        'p', 'br', 'strong', 'b', 'em', 'i', 'u',
+        'h2', 'h3', 'ol', 'ul', 'li', 'a', 'span'
+    ];
+
+    $clean = function ($parent) use (&$clean, $allowedTags) {
+
+        foreach (iterator_to_array($parent->childNodes) as $node) {
+
+            if ($node->nodeType !== XML_ELEMENT_NODE) {
+                continue;
+            }
+
+            $tag = strtolower($node->nodeName);
+
+            if (!in_array($tag, $allowedTags, true)) {
+
+                // Completely remove dangerous elements
+                if (in_array($tag, [
+                    'script', 'style', 'iframe',
+                    'object', 'embed', 'svg', 'math'
+                ], true)) {
+                    $parent->removeChild($node);
+                } else {
+                    // Keep safe text inside unsupported elements
+                    while ($node->firstChild) {
+                        $parent->insertBefore($node->firstChild, $node);
+                    }
+
+                    $parent->removeChild($node);
+                }
+
+                continue;
+            }
+
+            $classValue = $node->getAttribute('class');
+            $hrefValue = $node->getAttribute('href');
+            $dataListValue = $node->getAttribute('data-list');
+
+            $isQuillUi = (
+                $tag === 'span' &&
+                preg_match('/(?:^|\s)ql-ui(?:\s|$)/', $classValue)
+            );
+
+            // Remove all original attributes first
+            while ($node->attributes->length > 0) {
+                $node->removeAttributeNode($node->attributes->item(0));
+            }
+
+            // Keep only approved formatting classes
+            if (in_array($tag, ['p', 'h2', 'h3', 'li'], true)) {
+
+                $classes = preg_split('/\s+/', trim($classValue));
+                $safeClasses = [];
+
+                foreach ($classes as $class) {
+
+                    if (in_array($class, [
+                        'ql-align-center',
+                        'ql-align-right',
+                        'ql-align-justify'
+                    ], true)) {
+                        $safeClasses[] = $class;
+                    }
+
+                    if (
+                        $tag === 'li' &&
+                        preg_match('/^ql-indent-[1-8]$/', $class)
+                    ) {
+                        $safeClasses[] = $class;
+                    }
+                }
+
+                if (!empty($safeClasses)) {
+                    $node->setAttribute(
+                        'class',
+                        implode(' ', $safeClasses)
+                    );
+                }
+            }
+
+            // Keep Quill list formatting
+            if (
+                $tag === 'li' &&
+                in_array($dataListValue, ['bullet', 'ordered'], true)
+            ) {
+                $node->setAttribute('data-list', $dataListValue);
+            }
+
+            // Keep Quill's list helper span
+            if ($tag === 'span' && $isQuillUi) {
+                $node->setAttribute('class', 'ql-ui');
+                $node->setAttribute('contenteditable', 'false');
+            }
+
+            // Allow only safe links
+            if ($tag === 'a') {
+
+                $parts = parse_url(trim($hrefValue));
+                $scheme = is_array($parts)
+                    ? strtolower($parts['scheme'] ?? '')
+                    : '';
+
+                if (in_array($scheme, ['http', 'https', 'mailto'], true)) {
+                    $node->setAttribute('href', $hrefValue);
+                    $node->setAttribute('target', '_blank');
+                    $node->setAttribute('rel', 'noopener noreferrer');
+                }
+            }
+
+            $clean($node);
+        }
+    };
+
+    $clean($root);
+
+    $output = '';
+
+    foreach ($root->childNodes as $child) {
+        $output .= $dom->saveHTML($child);
+    }
+
+    return $output;
+}
 
 // ==========================================
 // CHECK PRODUCT ID
@@ -651,37 +829,47 @@ function changeProductImage(thumbnail) {
 
     <section class="description-section">
 
-        <div class="section-heading">
+    <div class="section-heading">
 
-            <span>Product Information</span>
+        <span>Product Information</span>
 
-            <h2>Description</h2>
+        <h2>Description</h2>
 
-        </div>
+    </div>
 
-        <div class="description-content">
+    <div class="description-content">
 
-            <?php if (!empty($product['description'])) { ?>
+        <?php
+        $safeDescription = sanitizeProductDescription(
+            $product['description'] ?? ''
+        );
 
-                <p>
-                    <?php
-                    echo nl2br(
-                        htmlspecialchars($product['description'])
-                    );
-                    ?>
-                </p>
+        $descriptionText = trim(
+            str_replace(
+                "\xC2\xA0",
+                ' ',
+                html_entity_decode(
+                    strip_tags($safeDescription),
+                    ENT_QUOTES | ENT_HTML5,
+                    'UTF-8'
+                )
+            )
+        );
 
-            <?php } else { ?>
+        if ($descriptionText !== '') {
+            echo $safeDescription;
+        } else {
+        ?>
 
-                <p class="empty-description">
-                    The seller has not provided a description.
-                </p>
+            <p class="empty-description">
+                The seller has not provided a description.
+            </p>
 
-            <?php } ?>
+        <?php } ?>
 
-        </div>
+    </div>
 
-    </section>
+</section>
 
 
     <!-- ==========================================

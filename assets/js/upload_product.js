@@ -1,195 +1,237 @@
+
 document.addEventListener("DOMContentLoaded", function () {
 
-    const input = document.getElementById("productImages");
+    const imageInput = document.getElementById("productImages");
     const uploadBox = document.getElementById("photoUploadBox");
-    const uploadContent = document.querySelector(".photo-upload-content");
     const previewGrid = document.getElementById("photoPreviewGrid");
-    const counter = document.getElementById("photoCounter");
+    const photoCounter = document.getElementById("photoCounter");
+    const uploadForm = document.querySelector(".upload-card form");
 
-    const maxPhotos = 5;
-    const maxSize = 5 * 1024 * 1024;
+    const MAX_IMAGES = 5;
+    const MAX_SIZE = 5 * 1024 * 1024;
+
+    const ALLOWED_TYPES = [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+    ];
 
     let selectedFiles = [];
 
-    function updateInputFiles() {
+    // Sync selected files with the actual HTML input
+    function syncInputFiles() {
+
         const dataTransfer = new DataTransfer();
 
-        selectedFiles.forEach(file => {
+        selectedFiles.forEach(function (file) {
             dataTransfer.items.add(file);
         });
 
-        input.files = dataTransfer.files;
+        imageInput.files = dataTransfer.files;
     }
 
-    function addFiles(files) {
 
-        Array.from(files).forEach(file => {
+    // Update photo counter
+    function updateCounter() {
 
-            if (selectedFiles.length >= maxPhotos) {
-                return;
-            }
+        photoCounter.textContent =
+            selectedFiles.length + " / " + MAX_IMAGES + " photos selected";
 
-            if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-                alert(file.name + " is not a JPG, PNG or WEBP image.");
-                return;
-            }
-
-            if (file.size > maxSize) {
-                alert(file.name + " is larger than 5 MB.");
-                return;
-            }
-
-            const duplicate = selectedFiles.some(existing =>
-                existing.name === file.name &&
-                existing.size === file.size &&
-                existing.lastModified === file.lastModified
-            );
-
-            if (!duplicate) {
-                selectedFiles.push(file);
-            }
-        });
-
-        updateInputFiles();
-        renderPreviews();
+        if (selectedFiles.length === MAX_IMAGES) {
+            photoCounter.classList.add("limit-reached");
+        } else {
+            photoCounter.classList.remove("limit-reached");
+        }
     }
 
+
+    // Display all selected photo previews
     function renderPreviews() {
+
+        // Release old preview URLs
+        previewGrid.querySelectorAll("img").forEach(function (img) {
+
+            if (img.dataset.previewUrl) {
+                URL.revokeObjectURL(img.dataset.previewUrl);
+            }
+
+        });
 
         previewGrid.innerHTML = "";
 
-        selectedFiles.forEach((file, index) => {
+        selectedFiles.forEach(function (file, index) {
 
-            const reader = new FileReader();
+            const card = document.createElement("div");
+            card.className = "photo-preview-item";
 
-            reader.onload = function (event) {
+            const img = document.createElement("img");
 
-                const preview = document.createElement("div");
-                preview.className = "photo-preview";
+            const imageURL = URL.createObjectURL(file);
 
-                preview.innerHTML = `
-                    <img
-                        src="${event.target.result}"
-                        alt="Product photo ${index + 1}"
-                    >
+            img.src = imageURL;
+            img.alt = "Product photo " + (index + 1);
+            img.dataset.previewUrl = imageURL;
 
-                    ${
-                        index === 0
-                        ? `<span class="main-photo-badge">
-                              <i class="fa-solid fa-star"></i>
-                              Main Photo
-                           </span>`
-                        : ""
-                    }
+            // Photo number
+            const number = document.createElement("span");
+            number.className = "photo-number";
+            number.textContent = index + 1;
 
-                    <button
-                        type="button"
-                        class="remove-photo"
-                        data-index="${index}"
-                        title="Remove photo"
-                    >
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                `;
+            // First image becomes main photo
+            if (index === 0) {
 
-                previewGrid.appendChild(preview);
-            };
+                const mainBadge = document.createElement("span");
 
-            reader.readAsDataURL(file);
+                mainBadge.className = "main-photo-label";
+                mainBadge.textContent = "Main Photo";
+
+                card.appendChild(mainBadge);
+            }
+
+            // Remove button
+            const removeButton = document.createElement("button");
+
+            removeButton.type = "button";
+            removeButton.className = "remove-selected-photo";
+            removeButton.title = "Remove photo";
+            removeButton.innerHTML =
+                '<i class="fa-solid fa-trash"></i>';
+
+            removeButton.addEventListener("click", function () {
+
+                selectedFiles.splice(index, 1);
+
+                syncInputFiles();
+                renderPreviews();
+                updateCounter();
+
+            });
+
+            // File name
+            const fileName = document.createElement("span");
+
+            fileName.className = "photo-file-name";
+            fileName.textContent = file.name;
+
+            card.appendChild(img);
+            card.appendChild(number);
+            card.appendChild(removeButton);
+            card.appendChild(fileName);
+
+            previewGrid.appendChild(card);
+
         });
 
-        counter.textContent =
-            `${selectedFiles.length} / ${maxPhotos} photos selected`;
-
-        if (selectedFiles.length >= maxPhotos) {
-            uploadBox.classList.add("disabled");
-        } else {
-            uploadBox.classList.remove("disabled");
-        }
     }
 
 
-    /* ==============================
-       FILE SELECT
-    ============================== */
+    // Validate and add selected photos
+    function addPhotos(files) {
 
-    input.addEventListener("change", function () {
+        Array.from(files).forEach(function (file) {
 
-        if (this.files.length > 0) {
-            addFiles(this.files);
-        }
+            if (selectedFiles.length >= MAX_IMAGES) {
 
-        // Reset input so same file can be selected again
-        this.value = "";
-    });
+                alert("You can upload a maximum of 5 photos.");
 
-
-    /* ==============================
-       REMOVE PHOTO
-    ============================== */
-
-    previewGrid.addEventListener("click", function (event) {
-
-        const removeButton = event.target.closest(".remove-photo");
-
-        if (!removeButton) {
-            return;
-        }
-
-        const index = parseInt(removeButton.dataset.index);
-
-        selectedFiles.splice(index, 1);
-
-        updateInputFiles();
-        renderPreviews();
-    });
-
-
-    /* ==============================
-       DRAG & DROP
-    ============================== */
-
-    ["dragenter", "dragover"].forEach(eventName => {
-
-        uploadBox.addEventListener(eventName, function (event) {
-
-            event.preventDefault();
-            event.stopPropagation();
-
-            if (selectedFiles.length < maxPhotos) {
-                uploadBox.classList.add("dragging");
+                return;
             }
+
+            if (!ALLOWED_TYPES.includes(file.type)) {
+
+                alert(file.name + " is not a supported image.");
+
+                return;
+            }
+
+            if (file.size > MAX_SIZE) {
+
+                alert(file.name + " exceeds the 5 MB limit.");
+
+                return;
+            }
+
+            // Prevent duplicate selections
+            const duplicate = selectedFiles.some(function (existing) {
+
+                return (
+                    existing.name === file.name &&
+                    existing.size === file.size &&
+                    existing.lastModified === file.lastModified
+                );
+
+            });
+
+            if (duplicate) {
+                return;
+            }
+
+            selectedFiles.push(file);
+
         });
+
+        syncInputFiles();
+        renderPreviews();
+        updateCounter();
+
+    }
+
+
+    // File chooser
+    imageInput.addEventListener("change", function () {
+
+        addPhotos(this.files);
 
     });
 
-    ["dragleave", "drop"].forEach(eventName => {
 
-        uploadBox.addEventListener(eventName, function (event) {
+    // Drag and drop
+    uploadBox.addEventListener("dragover", function (event) {
 
-            event.preventDefault();
-            event.stopPropagation();
+        event.preventDefault();
 
-            uploadBox.classList.remove("dragging");
-        });
+        uploadBox.classList.add("drag-active");
+
+    });
+
+
+    uploadBox.addEventListener("dragleave", function (event) {
+
+        if (!uploadBox.contains(event.relatedTarget)) {
+            uploadBox.classList.remove("drag-active");
+        }
 
     });
 
 
     uploadBox.addEventListener("drop", function (event) {
 
-        if (selectedFiles.length >= maxPhotos) {
-            return;
-        }
+        event.preventDefault();
 
-        addFiles(event.dataTransfer.files);
+        uploadBox.classList.remove("drag-active");
+
+        addPhotos(event.dataTransfer.files);
+
     });
 
 
-    /* ==============================
-       INITIAL STATE
-    ============================== */
+    // Require at least one photo before publishing
+    uploadForm.addEventListener("submit", function (event) {
 
-    counter.textContent = "0 / 5 photos selected";
+        if (selectedFiles.length === 0) {
+
+            event.preventDefault();
+
+            alert("Please select at least one product photo.");
+
+            return;
+        }
+
+        syncInputFiles();
+
+    });
+
+
+    updateCounter();
 
 });
