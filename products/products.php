@@ -89,6 +89,8 @@ $totalPages = max(1, (int) ceil($totalProducts / $limit));
 $productSql = "
     SELECT
         products.id,
+        products.uuid,
+        products.slug,
         products.user_id,
         products.title,
         products.description,
@@ -323,12 +325,11 @@ include("../includes/header.php");
 
                         <div class="product-actions">
 
-                            <a
-                                href="product_details.php?id=<?php echo $product['id']; ?>"
-                                class="view-btn">
-                                View Details
-                            </a>
-
+                           <a
+    href="product_details.php?slug=<?php echo urlencode($product['slug']); ?>"
+    class="view-btn">
+    View Details
+</a>
                             <?php
                             if (
                                 isset($_SESSION['user_id']) &&

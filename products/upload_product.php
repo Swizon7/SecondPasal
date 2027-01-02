@@ -2,6 +2,7 @@
 
 session_start();
 include("../db.php");
+include "../includes/uuid.php"; 
 
 // User must be logged in
 if (!isset($_SESSION['user_id'])) {
@@ -31,16 +32,23 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $location = trim($_POST['location']);
     $allowedText = strip_tags($description, '<p><br><strong><b><em><i><u><h2><h3><ol><ul><li><a>');
 
-    // Basic validation
-    if (
-        empty($title) ||
-        empty($description) ||
-        empty($location) ||
-        $categoryId <= 0 ||
-        $price <= 0
-    ) {
-        $error = "Please fill in all required fields correctly.";
-    }
+
+   // Basic validation
+if ($title === '') {
+    $error = "Please enter a product title.";
+}
+elseif ($categoryId <= 0) {
+    $error = "Please select a product category.";
+}
+elseif (trim(strip_tags($description)) === '') {
+    $error = "Please enter a product description.";
+}
+elseif ($price <= 0) {
+    $error = "Please enter a valid price.";
+}
+elseif ($location === '') {
+    $error = "Please enter your location.";
+}
 
     // Validate condition
     elseif (!in_array($condition, ['New', 'Like New', 'Good', 'Fair'], true)) {
@@ -132,36 +140,30 @@ elseif (
             // First image remains compatible with the existing products table
             $mainImage = $uploadedFiles[0];
 
-            $stmt = mysqli_prepare(
-                $conn,
-                "INSERT INTO products
-                (
-                    user_id,
-                    category_id,
-                    title,
-                    description,
-                    price,
-                    location,
-                    image,
-                    condition_type,
-                    status,
-                    views
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'available', 0)"
-            );
+            $productUuid = generateUuidV7();
+            $productSlug = generateUniqueProductSlug($conn, $title);
 
-            mysqli_stmt_bind_param(
-                $stmt,
-                "iissdsss",
-                $userId,
-                $categoryId,
-                $title,
-                $description,
-                $price,
-                $location,
-                $mainImage,
-                $condition
-            );
+          $stmt = mysqli_prepare(
+    $conn,
+    "INSERT INTO products
+    (uuid, slug, user_id, category_id, title, description,
+     price, location, image, condition_type, status, views)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available', 0)"
+);
+           mysqli_stmt_bind_param(
+    $stmt,
+    "ssiissdsss",
+    $productUuid,
+    $productSlug,
+    $userId,
+    $categoryId,
+    $title,
+    $description,
+    $price,
+    $location,
+    $mainImage,
+    $condition
+);
 
             if (mysqli_stmt_execute($stmt)) {
 
@@ -246,6 +248,7 @@ include("../includes/header.php");
 
         <?php } ?>
 <form
+     id="uploadProductForm"
     action=""
     method="POST"
     enctype="multipart/form-data">
@@ -495,7 +498,7 @@ include("../includes/header.php");
             accept="image/jpeg,image/png,image/webp"
             multiple
             hidden
-            required
+           
         >
 
         <label for="productImages" class="photo-upload-content">
@@ -562,10 +565,80 @@ const quill = new Quill('#editor-container', {
     }
 });
 
-document.querySelector('form').addEventListener('submit', function () {
-    document.getElementById('description').value =
-        quill.root.innerHTML;
+const uploadForm = document.getElementById('uploadProductForm');
+
+uploadForm.addEventListener('submit', function (event) {
+
+    const descriptionInput = document.getElementById('description');
+
+    // Copy Quill editor content into the hidden input
+    descriptionInput.value = quill.root.innerHTML;
+
+    // Check whether the editor contains actual text
+    if (quill.getText().trim() === '') {
+        event.preventDefault();
+        alert('Please enter a product description.');
+    }
+
 });
+
+// Generate a unique product slug
+function generateUniqueProductSlug($conn, $title)
+{
+    if (function_exists('iconv')) {
+        $converted = iconv(
+            'UTF-8',
+            'ASCII//TRANSLIT//IGNORE',
+            $title
+        );
+
+        if ($converted !== false) {
+            $title = $converted;
+        }
+    }
+
+    $baseSlug = strtolower($title);
+
+    $baseSlug = preg_replace('/[^a-z0-9]+/', '-', $baseSlug);
+
+    $baseSlug = trim($baseSlug, '-');
+
+    if ($baseSlug === '') {
+        $baseSlug = 'product';
+    }
+
+    $slug = $baseSlug;
+    $number = 2;
+
+    $checkStmt = mysqli_prepare(
+        $conn,
+        "SELECT id FROM products WHERE slug = ? LIMIT 1"
+    );
+
+    if (!$checkStmt) {
+        die("Slug query preparation failed.");
+    }
+
+    while (true) {
+
+        mysqli_stmt_bind_param($checkStmt, "s", $slug);
+
+        mysqli_stmt_execute($checkStmt);
+
+        $checkResult = mysqli_stmt_get_result($checkStmt);
+
+        if (mysqli_num_rows($checkResult) === 0) {
+            break;
+        }
+
+        $slug = $baseSlug . '-' . $number;
+        $number++;
+    }
+
+    mysqli_stmt_close($checkStmt);
+
+    return $slug;
+}
 </script>
 
 <script src="../assets/js/upload_product.js"></script>

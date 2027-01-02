@@ -14,6 +14,7 @@ $stmt = mysqli_prepare(
     $conn,
     "SELECT
         products.id,
+        products.uuid,
         products.title,
         products.price,
         products.location,
@@ -233,10 +234,10 @@ include("../includes/header.php");
 
                     <div class="image-container">
 
-                        <a
-                            href="product_details.php?id=<?php echo (int) $product['id']; ?>"
-                            class="listing-image-link"
-                        >
+                       <a
+    href="product_details.php?uuid=<?php echo urlencode($product['uuid']); ?>"
+    class="listing-image-link"
+>
 
                             <img
                                 src="../uploads/<?php echo htmlspecialchars($image); ?>"
@@ -333,14 +334,13 @@ include("../includes/header.php");
 
                         <div class="listing-actions">
 
-                            <a
-                                href="product_details.php?id=<?php echo (int) $product['id']; ?>"
-                                class="view-btn"
-                            >
-                                <i class="fa-solid fa-eye"></i>
-                                View
-                            </a>
-
+                           <a
+    href="product_details.php?slug=<?php echo urlencode($product['slug']); ?>
+    class="view-btn"
+>
+    <i class="fa-solid fa-eye"></i>
+    View
+</a>
 
                             <a
                                 href="edit_product.php?id=<?php echo (int) $product['id']; ?>"

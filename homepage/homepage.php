@@ -223,11 +223,9 @@ $image = !empty($product['image']) ? $product['image'] : 'no-image.png';
 
                 <div class="product-buttons">
 
-                    <a href="../products/product_details.php?id=<?php echo $product['id']; ?>" class="details-btn">
-
-                        View Details
-
-                    </a>
+                   <a href="../products/product_details.php?slug=<?php echo urlencode($product['slug']); ?>" class="details-btn">
+    View Details
+</a>
 
 <?php if(isset($_SESSION['user_id']) && $_SESSION['user_id']!=$product['user_id']){ ?>
 

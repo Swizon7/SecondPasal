@@ -17,8 +17,10 @@ document.addEventListener("DOMContentLoaded", function () {
     ];
 
     let selectedFiles = [];
+    let previewURLs = [];
 
-    // Sync selected files with the actual HTML input
+
+    // Sync selected files with the form input
     function syncInputFiles() {
 
         const dataTransfer = new DataTransfer();
@@ -35,27 +37,23 @@ document.addEventListener("DOMContentLoaded", function () {
     function updateCounter() {
 
         photoCounter.textContent =
-            selectedFiles.length + " / " + MAX_IMAGES + " photos selected";
+            selectedFiles.length + " / 5 photos selected";
 
-        if (selectedFiles.length === MAX_IMAGES) {
-            photoCounter.classList.add("limit-reached");
-        } else {
-            photoCounter.classList.remove("limit-reached");
-        }
+        photoCounter.classList.toggle(
+            "limit-reached",
+            selectedFiles.length === MAX_IMAGES
+        );
     }
 
 
-    // Display all selected photo previews
+    // Display photo previews
     function renderPreviews() {
 
-        // Release old preview URLs
-        previewGrid.querySelectorAll("img").forEach(function (img) {
-
-            if (img.dataset.previewUrl) {
-                URL.revokeObjectURL(img.dataset.previewUrl);
-            }
-
+        previewURLs.forEach(function (url) {
+            URL.revokeObjectURL(url);
         });
+
+        previewURLs = [];
 
         previewGrid.innerHTML = "";
 
@@ -66,34 +64,41 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const img = document.createElement("img");
 
-            const imageURL = URL.createObjectURL(file);
+            const url = URL.createObjectURL(file);
 
-            img.src = imageURL;
+            previewURLs.push(url);
+
+            img.src = url;
             img.alt = "Product photo " + (index + 1);
-            img.dataset.previewUrl = imageURL;
 
-            // Photo number
             const number = document.createElement("span");
+
             number.className = "photo-number";
             number.textContent = index + 1;
 
-            // First image becomes main photo
+            card.appendChild(img);
+            card.appendChild(number);
+
+
+            // First photo is the main photo
             if (index === 0) {
 
-                const mainBadge = document.createElement("span");
+                const badge = document.createElement("span");
 
-                mainBadge.className = "main-photo-label";
-                mainBadge.textContent = "Main Photo";
+                badge.className = "main-photo-label";
+                badge.textContent = "Main Photo";
 
-                card.appendChild(mainBadge);
+                card.appendChild(badge);
             }
 
-            // Remove button
+
+            // Remove photo button
             const removeButton = document.createElement("button");
 
             removeButton.type = "button";
             removeButton.className = "remove-selected-photo";
-            removeButton.title = "Remove photo";
+            removeButton.title = "Remove Photo";
+
             removeButton.innerHTML =
                 '<i class="fa-solid fa-trash"></i>';
 
@@ -107,25 +112,24 @@ document.addEventListener("DOMContentLoaded", function () {
 
             });
 
+            card.appendChild(removeButton);
+
+
             // File name
             const fileName = document.createElement("span");
 
             fileName.className = "photo-file-name";
             fileName.textContent = file.name;
 
-            card.appendChild(img);
-            card.appendChild(number);
-            card.appendChild(removeButton);
             card.appendChild(fileName);
 
             previewGrid.appendChild(card);
 
         });
-
     }
 
 
-    // Validate and add selected photos
+    // Validate and add photos
     function addPhotos(files) {
 
         Array.from(files).forEach(function (file) {
@@ -151,7 +155,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 return;
             }
 
-            // Prevent duplicate selections
+
+            // Prevent duplicate photos
             const duplicate = selectedFiles.some(function (existing) {
 
                 return (
@@ -177,7 +182,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
 
-    // File chooser
+    // Browse photos
     imageInput.addEventListener("change", function () {
 
         addPhotos(this.files);
@@ -215,7 +220,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
 
-    // Require at least one photo before publishing
+    // Validate before publishing
     uploadForm.addEventListener("submit", function (event) {
 
         if (selectedFiles.length === 0) {

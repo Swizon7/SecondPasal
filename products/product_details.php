@@ -186,22 +186,45 @@ function sanitizeProductDescription($html)
 // CHECK PRODUCT ID
 // ==========================================
 
-if (!isset($_GET['id'])) {
-    header("Location: products.php");
-    exit();
-}
-
-$id = (int) $_GET['id'];
-
-if ($id <= 0) {
-    header("Location: products.php");
-    exit();
-}
 
 
 // ==========================================
-// GET PRODUCT
+// CHECK PRODUCT SLUG, UUID OR ID
 // ==========================================
+
+if (isset($_GET['slug']) && $_GET['slug'] !== '') {
+
+    // New readable URL
+    $lookupValue = trim($_GET['slug']);
+    $whereColumn = "products.slug";
+    $bindType = "s";
+
+} elseif (isset($_GET['uuid']) && $_GET['uuid'] !== '') {
+
+    // Keep existing UUID URLs working
+    $lookupValue = trim($_GET['uuid']);
+    $whereColumn = "products.uuid";
+    $bindType = "s";
+
+} elseif (isset($_GET['id'])) {
+
+    // Keep old numeric ID URLs working
+    $lookupValue = (int) $_GET['id'];
+
+    if ($lookupValue <= 0) {
+        header("Location: products.php");
+        exit();
+    }
+
+    $whereColumn = "products.id";
+    $bindType = "i";
+
+} else {
+
+    header("Location: products.php");
+    exit();
+
+}
 
 $stmt = mysqli_prepare(
     $conn,
@@ -215,18 +238,14 @@ $stmt = mysqli_prepare(
         ON users.id = products.user_id
      INNER JOIN categories
         ON categories.id = products.category_id
-     WHERE products.id = ?
+     WHERE $whereColumn = ?
      LIMIT 1"
 );
 
-if (!$stmt) {
-    die("Database error.");
-}
-
 mysqli_stmt_bind_param(
     $stmt,
-    "i",
-    $id
+    $bindType,
+    $lookupValue
 );
 
 mysqli_stmt_execute($stmt);
@@ -238,6 +257,10 @@ if (mysqli_num_rows($result) === 0) {
 }
 
 $product = mysqli_fetch_assoc($result);
+
+// Keep numeric ID for internal database relationships
+$id = (int) $product['id'];
+
 
 
 // ==========================================
@@ -392,6 +415,8 @@ $related = mysqli_prepare(
     $conn,
     "SELECT
         products.id,
+        products.uuid,
+        products.slug,
         products.title,
         products.price,
         products.image,
@@ -927,7 +952,7 @@ function changeProductImage(thumbnail) {
 
 
                         <a
-                            href="product_details.php?id=<?php echo (int) $relatedProduct['id']; ?>"
+                            product_details.php?slug=<?php echo urlencode($relatedProduct['slug']); ?>
                             class="related-image">
 
                             <img
@@ -1000,8 +1025,7 @@ function changeProductImage(thumbnail) {
 
 
                                 <a
-                                    href="product_details.php?id=<?php echo (int) $relatedProduct['id']; ?>">
-
+                                   product_details.php?slug=<?php echo urlencode($relatedProduct['slug']); ?>
                                     View
 
                                     <i class="fa-solid fa-arrow-right"></i>

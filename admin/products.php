@@ -74,6 +74,8 @@ if (!empty($where)) {
 $sql = "
     SELECT
         products.id,
+        products.uuid,
+        products.slug,
         products.title,
         products.price,
         products.image,
@@ -808,19 +810,13 @@ $totalProducts = mysqli_num_rows($result);
 
 
                                         <!-- VIEW -->
-
-                                        <a
-                                            href="../products/product_details.php?id=<?php
-                                            echo (int)$product['id'];
-                                            ?>"
-                                            class="action-btn view-action"
-                                            target="_blank"
-                                            title="View Product"
-                                        >
-
-                                            <i class="fa-solid fa-eye"></i>
-
-                                        </a>
+<a
+    href="../products/product_details.php?slug=<?php echo urlencode($product['slug']); ?>"
+    class="action-btn view-action"
+    target="_blank"
+    title="View Product">
+    <i class="fa-solid fa-eye"></i>
+</a>
 
 
 

@@ -191,6 +191,72 @@ function sanitizeProductDescription($html)
     return $output;
 }
 
+
+// Generate a unique slug when editing a product
+function generateUniqueProductSlugForEdit($conn, $title, $productId)
+{
+    if (function_exists('iconv')) {
+        $converted = iconv(
+            'UTF-8',
+            'ASCII//TRANSLIT//IGNORE',
+            $title
+        );
+
+        if ($converted !== false) {
+            $title = $converted;
+        }
+    }
+
+    $baseSlug = strtolower($title);
+
+    $baseSlug = preg_replace('/[^a-z0-9]+/', '-', $baseSlug);
+
+    $baseSlug = trim($baseSlug, '-');
+
+    if ($baseSlug === '') {
+        $baseSlug = 'product';
+    }
+
+    $slug = $baseSlug;
+    $number = 2;
+
+    $checkStmt = mysqli_prepare(
+        $conn,
+        "SELECT id FROM products
+         WHERE slug = ? AND id != ?
+         LIMIT 1"
+    );
+
+    if (!$checkStmt) {
+        die("Failed to check product slug.");
+    }
+
+    while (true) {
+
+        mysqli_stmt_bind_param(
+            $checkStmt,
+            "si",
+            $slug,
+            $productId
+        );
+
+        mysqli_stmt_execute($checkStmt);
+
+        $result = mysqli_stmt_get_result($checkStmt);
+
+        if (mysqli_num_rows($result) === 0) {
+            break;
+        }
+
+        $slug = $baseSlug . '-' . $number;
+        $number++;
+    }
+
+    mysqli_stmt_close($checkStmt);
+
+    return $slug;
+}
+
 /*
 |--------------------------------------------------------------------------
 | LOGIN CHECK
@@ -1399,20 +1465,26 @@ if (
             | Update product
             |--------------------------------------------------------------------------
             */
+            $productSlug = generateUniqueProductSlugForEdit(
+    $conn,
+    $title,
+    $productId
+); 
 
             $update =
                 mysqli_prepare(
                     $conn,
                     "UPDATE products
-                     SET title = ?,
-                         description = ?,
-                         price = ?,
-                         location = ?,
-                         image = ?,
-                         condition_type = ?,
-                         category_id = ?
-                     WHERE id = ?
-                       AND user_id = ?"
+ SET title = ?,
+     slug = ?,
+     description = ?,
+     price = ?,
+     location = ?,
+     image = ?,
+     condition_type = ?,
+     category_id = ?
+ WHERE id = ?
+   AND user_id = ?"
                 );
 
 
@@ -1424,18 +1496,19 @@ if (
             } else {
 
                 mysqli_stmt_bind_param(
-                    $update,
-                    "ssdsssiii",
-                    $title,
-                    $description,
-                    $price,
-                    $location,
-                    $imageName,
-                    $condition,
-                    $categoryId,
-                    $productId,
-                    $userId
-                );
+    $update,
+    "sssdsssiii",
+    $title,
+    $productSlug,
+    $description,
+    $price,
+    $location,
+    $imageName,
+    $condition,
+    $categoryId,
+    $productId,
+    $userId
+);
 
 
                 if (
